@@ -59,3 +59,22 @@ def test_project_knowledge_base_is_valid():
     assert len(kb) >= 5
     questions = [e.question for e in kb.entries]
     assert len(questions) == len(set(questions)), "Có câu hỏi bị trùng heading"
+
+
+def test_number_in_query_missing_from_entry_is_penalized(monkeypatch):
+    import voice_agent.knowledge as knowledge
+
+    kb = KnowledgeBase(
+        parse_markdown(
+            "## Lab day 26 nộp khi nào?\nNộp trước 23h59.\n\n"
+            "## Gặp lỗi 429 thì làm sao?\nKiểm tra quota.\n"
+        )
+    )
+    penalized = kb.search("lab day 27 nộp khi nào")[0].score
+    monkeypatch.setattr(knowledge, "NUMBER_MISMATCH_PENALTY", 1.0)
+    raw = kb.search("lab day 27 nộp khi nào")[0].score
+    assert penalized == pytest.approx(raw * 0.5)
+    # Số có trong mục thì không bị phạt.
+    hit = kb.search("lỗi 429")[0]
+    assert hit.entry.question == "Gặp lỗi 429 thì làm sao?"
+    assert hit.score == pytest.approx(1.0)

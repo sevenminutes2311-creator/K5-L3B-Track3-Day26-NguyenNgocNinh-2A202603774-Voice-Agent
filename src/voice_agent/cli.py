@@ -1,4 +1,4 @@
-"""CLI: voice-agent {check, ask, eval, run, latency, submission-check}."""
+"""CLI: voice-agent {check, ask, eval, run, latency, turns, submission-check}."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from .evaluation import accuracy, load_cases, run_eval
 from .knowledge import KnowledgeBase
 from .latency import latencies_from_files, summarize
 from .tools import search_knowledge
+from .transcript import group_turns, read_transcript, turns_markdown
 
 EVAL_PATH = PROJECT_ROOT / "eval" / "questions.json"
 
@@ -143,6 +144,28 @@ def cmd_latency(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_turns(args: argparse.Namespace) -> int:
+    """In bảng lượt hỏi đáp (STT, bot, ngắt lời, latency) + tổng kết cho từng file transcript."""
+    from pathlib import Path
+
+    status = 1
+    for raw in args.paths:
+        path = Path(raw)
+        turns = group_turns(read_transcript(path))
+        if not turns:
+            print(f"{path.name}: chưa có lượt hỏi đáp nào.\n")
+            continue
+        status = 0
+        stats = summarize(t["latency_s"] + args.vad for t in turns if t["latency_s"] is not None)
+        interrupted = sum(t["interrupted"] for t in turns)
+        summary = f"{len(turns)} lượt · {interrupted} lượt bị ngắt"
+        if stats:
+            summary += f" · latency TB {stats.mean:.2f}s · p90 {stats.p90:.2f}s"
+        print(f"### {path.name}\n\n{summary}\n")
+        print(turns_markdown(turns, args.vad) + "\n")
+    return status
+
+
 def has_video_link(text: str) -> bool:
     """Có link file Google Drive không (chỉ kiểm tra dạng link, không kiểm tra quyền xem)."""
     return DRIVE_FILE_LINK.search(text) is not None
@@ -236,6 +259,18 @@ def build_parser() -> argparse.ArgumentParser:
     lat = sub.add_parser("latency", help="Latency trung bình và p90 từ logs/transcript-*.jsonl")
     lat.add_argument("paths", nargs="+")
     lat.set_defaults(func=cmd_latency)
+
+    turns = sub.add_parser(
+        "turns", help="Bảng lượt hỏi đáp từ logs/transcript-*.jsonl để điền EVALUATION.md"
+    )
+    turns.add_argument("paths", nargs="+")
+    turns.add_argument(
+        "--vad",
+        type=float,
+        default=0.0,
+        help="Cộng VAD_STOP_SECS vào latency (số observer ghi chưa gồm khoảng chờ VAD)",
+    )
+    turns.set_defaults(func=cmd_turns)
 
     sub.add_parser("submission-check", help="Checklist trước khi nộp bài").set_defaults(
         func=cmd_submission_check
