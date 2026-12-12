@@ -1,4 +1,4 @@
-"""CLI: voice-agent {check, ask, eval, run, submission-check}."""
+"""CLI: voice-agent {check, ask, eval, run, latency, submission-check}."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import sys
 from .config import PROJECT_ROOT, ConfigError, load_config
 from .evaluation import accuracy, load_cases, run_eval
 from .knowledge import KnowledgeBase
+from .latency import latencies_from_files, summarize
 from .tools import search_knowledge
 
 EVAL_PATH = PROJECT_ROOT / "eval" / "questions.json"
@@ -129,6 +130,19 @@ def cmd_run(args: argparse.Namespace) -> int:
     return subprocess.call(cmd, env=os.environ.copy())
 
 
+def cmd_latency(args: argparse.Namespace) -> int:
+    """In latency trung bình và p90 từ các file transcript JSONL."""
+    stats = summarize(latencies_from_files(args.paths))
+    if stats is None:
+        print("Chưa có số đo latency trong transcript (chạy voice-agent run và hỏi vài câu).")
+        return 1
+    print(
+        f"{stats.count} lượt · trung bình {stats.mean:.2f}s · p50 {stats.p50:.2f}s · "
+        f"p90 {stats.p90:.2f}s · max {stats.max:.2f}s"
+    )
+    return 0
+
+
 def has_video_link(text: str) -> bool:
     """Có link file Google Drive không (chỉ kiểm tra dạng link, không kiểm tra quyền xem)."""
     return DRIVE_FILE_LINK.search(text) is not None
@@ -218,6 +232,10 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--host", default="localhost")
     run.add_argument("--port", type=int, default=7860)
     run.set_defaults(func=cmd_run)
+
+    lat = sub.add_parser("latency", help="Latency trung bình và p90 từ logs/transcript-*.jsonl")
+    lat.add_argument("paths", nargs="+")
+    lat.set_defaults(func=cmd_latency)
 
     sub.add_parser("submission-check", help="Checklist trước khi nộp bài").set_defaults(
         func=cmd_submission_check
