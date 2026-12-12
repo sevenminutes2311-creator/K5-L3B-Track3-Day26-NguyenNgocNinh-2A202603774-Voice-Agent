@@ -102,28 +102,31 @@ cùng ≥ 5 câu.
 
 | # | Thay đổi so với baseline | Latency TB (s) | Số lần bị cắt lời | Đúng / tổng | Nhận xét |
 | --- | --- | ---: | ---: | ---: | --- |
-| 0 | Baseline (`.env.example`) | TODO | TODO | TODO | TODO |
-| 1 | `VAD_STOP_SECS=0.6` | TODO | TODO | TODO | TODO |
-| 2 | `LLM_MAX_TOKENS=150` | TODO | TODO | TODO | TODO |
-| 3 | `LLM_MODEL=gpt-4.1` | TODO | TODO | TODO | TODO |
+| 0 | Baseline (`.env.example`) | 2.51 (p90 3.01, 16 lượt, đã cộng VAD 0.2) | 0 lần bot cắt lời người dùng; 3 lượt người dùng ngắt bot | 2 / 10 trong phạm vi, 2 / 2 ngoài phạm vi | Đo thật, `transcript-670b5d23.jsonl`. Sai chủ yếu do lỗi retrieval "Lab Day 26" và STT, không do cấu hình (EVALUATION mục 4) |
+| 1 | `VAD_STOP_SECS=0.6` | chưa đo | chưa đo | chưa đo | Hết giờ lab (key OpenAI hết credit, ổ C đầy, mic lỗi làm mất ~40 phút) |
+| 2 | `LLM_MAX_TOKENS=150` | chưa đo | chưa đo | chưa đo | Như trên |
+| 3 | `LLM_MODEL=gpt-4.1` | chưa đo | chưa đo | chưa đo | Như trên |
 
-Kết luận cấu hình chốt và trade-off: TODO (điền sau khi đo; số liệu phải từ lần chạy thật).
+Kết luận: mới có số đo thật cho baseline, nên giữ baseline làm cấu hình chốt. Latency 2.5 s/lượt
+chấp nhận được cho hỏi đáp; thành phần chậm là LLM + TTS realtime (xem TTFB trong log Pipecat).
+Không bịa số cho cấu hình 1–3: sẽ đo bổ sung trong thời gian gia hạn. Cải thiện lớn nhất tìm được
+không đến từ tham số mà từ sửa retrieval (`clean_query`, EVALUATION mục 4).
 
 ## 5. Failure policy
 
 | Tình huống | Hành vi mong muốn | Đã kiểm tra? |
 | --- | --- | --- |
-| Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | Retrieval: 5/5 câu ngoài phạm vi ra `found=false` (`voice-agent eval`, sau khi thêm phạt số lệch). Bằng giọng nói: TODO |
-| STT nghe sai / câu mơ hồ | Hỏi lại một câu ngắn (quy tắc 6 của prompt) | TODO |
-| Người dùng ngắt lời | Bot dừng phát ngay, lượt bị ngắt ghi `interrupted=true` trong transcript, nghe câu mới | TODO |
-| Provider lỗi 401/429/timeout | `voice-agent check --online` báo key bị từ chối/hết quota trước khi chạy; lỗi giữa phiên hiện trong log Pipecat | Unit test `tests/test_cli_robustness.py`. Gọi thật: TODO |
-| Người dùng im lặng lâu | Bot không tự nói (chưa làm bài nâng cao D), chờ câu hỏi tiếp | TODO |
+| Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | Retrieval: 5/5 câu ngoài phạm vi ra `found=false` (`voice-agent eval`, sau khi thêm phạt số lệch). Bằng giọng nói: 2/2 câu ngoài phạm vi bị từ chối, 0 câu bịa (EVALUATION mục 2) |
+| STT nghe sai / câu mơ hồ | Hỏi lại một câu ngắn (quy tắc 6 của prompt) | Có: 5 lượt STT nhiễu, bot hỏi lại "bạn cần giúp gì về Lab Day 26" thay vì đoán (EVALUATION lượt 4, 9, 10, 13, 16) |
+| Người dùng ngắt lời | Bot dừng phát ngay, lượt bị ngắt ghi `interrupted=true` trong transcript, nghe câu mới | Có: 3 lượt `interrupted=true`, bot nghe câu tiếp theo (EVALUATION lượt 3, 8, 9) |
+| Provider lỗi 401/429/timeout | `voice-agent check --online` báo key bị từ chối/hết quota trước khi chạy; lỗi giữa phiên hiện trong log Pipecat | Unit test `tests/test_cli_robustness.py`. Gọi thật: key sai → `check --online` báo "key bị từ chối (HTTP 401)"; tài khoản hết credit → log Pipecat `insufficient_quota` (1013) ở TTS, bot im lặng, không crash |
+| Người dùng im lặng lâu | Bot không tự nói (chưa làm bài nâng cao D), chờ câu hỏi tiếp | Có: các phiên chỉ có câu chào, bot chờ, không tự nói |
 
 ## 6. Reproducibility
 
-- Python 3.12 (venv `.venv`), `pipecat-ai` PIPECAT_VERSION, cài bằng `python -m pip install -e ".[dev]"`.
+- Python 3.12 (venv `.venv`), `pipecat-ai` (bản cài từ `pyproject.toml`), cài bằng `python -m pip install -e ".[dev]"`.
 - Model: `gpt-4o-transcribe` / `gpt-4.1-mini` / `gpt-realtime-2.1-mini` (giọng `marin`).
 - Lệnh: `voice-agent check --online`, `voice-agent run`, mở <http://localhost:7860/client>;
   offline: `voice-agent eval`, `voice-agent ask "<câu>"`, `voice-agent latency logs/*.jsonl`.
-- Máy: Windows 11, CPU laptop, GPU 4 GiB (không dùng, mọi model gọi qua API). Mạng khi đo
-  latency: TODO.
+- Máy: Windows 11, CPU laptop, GPU 4 GiB (không dùng, mọi model gọi qua API), Python 3.12.7,
+  venv đặt ở ổ D vì ổ C gần đầy. Mạng khi đo latency: Wi-Fi gia đình tại Việt Nam, gọi API OpenAI.

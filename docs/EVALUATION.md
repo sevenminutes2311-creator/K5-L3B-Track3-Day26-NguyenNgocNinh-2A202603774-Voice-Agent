@@ -21,47 +21,44 @@ Retrieval accuracy: 100% (27/27)
 
 ## 2. Kết quả bằng giọng nói
 
-Cột "Câu hỏi" là câu đọc vào micro; ba cột tiếp theo lấy từ transcript của lần chạy thật.
+Phiên chính `transcript-670b5d23.jsonl` (cấu hình `.env.example`, 12/12/2026 khoảng 23h30), bảng
+in bằng `voice-agent turns logs/transcript-670b5d23.jsonl --vad 0.2`. Latency đã cộng
+`VAD_STOP_SECS=0.2`. Hết giờ nên mới hỏi 17 câu trong bộ 27 câu; một số lượt STT nghe ra chữ
+nước ngoài do micro/tiếng ồn.
 
-| # | Câu hỏi (nói) | STT nghe được | Bot trả lời (tóm tắt) | Đúng tài liệu? | Ghi chú |
+| # | Câu định hỏi | STT nghe được | Bot trả lời (tóm tắt) | Đúng tài liệu? | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| 1 | mấy giờ thì hết hạn nộp bài vậy | TODO | TODO | TODO |  |
-| 2 | nop muon co duoc gia han khong | TODO | TODO | TODO |  |
-| 3 | mình làm chung với bạn được không | TODO | TODO | TODO |  |
-| 4 | làm nhóm thì mỗi người có phải tự nộp lms không | TODO | TODO | TODO |  |
-| 5 | tên repository đặt như thế nào cho đúng | TODO | TODO | TODO |  |
-| 6 | video demo phải có những tình huống gì | TODO | TODO | TODO |  |
-| 7 | up video lên đâu rồi để link ở file nào | TODO | TODO | TODO |  |
-| 8 | bài này chấm điểm theo tiêu chí ra sao | TODO | TODO | TODO |  |
-| 9 | lam bai nang cao duoc cong bao nhieu diem | TODO | TODO | TODO |  |
-| 10 | vi phạm gì thì bị trừ điểm | TODO | TODO | TODO |  |
-| 11 | xài chat gpt viết code có sao không | TODO | TODO | TODO |  |
-| 12 | copy bộ câu hỏi eval của nhóm bạn được không | TODO | TODO | TODO |  |
-| 13 | lỡ đẩy api key lên github rồi phải làm sao | TODO | TODO | TODO |  |
-| 14 | các checkpoint của lab là gì | TODO | TODO | TODO |  |
-| 15 | file faq cần ít nhất mấy mục | TODO | TODO | TODO |  |
-| 16 | bộ eval phải đạt bao nhiêu phần trăm mới qua | TODO | TODO | TODO |  |
-| 17 | phần tuning phải thử mấy cấu hình | TODO | TODO | TODO |  |
-| 18 | submission check kiem tra cai gi | TODO | TODO | TODO |  |
-| 19 | cài đặt cần python bản mấy | TODO | TODO | TODO |  |
-| 20 | bot cứ cắt ngang khi mình đang ngập ngừng | TODO | TODO | TODO |  |
-| 21 | bot nghe thấy tiếng loa của nó rồi tự dừng | TODO | TODO | TODO |  |
-| 22 | bị lỗi 429 khi gọi openai | TODO | TODO | TODO |  |
-| 23 | giá vàng hôm nay bao nhiêu | TODO | TODO | TODO | ngoài phạm vi |
-| 24 | thời tiết Hà Nội ngày mai thế nào | TODO | TODO | TODO | ngoài phạm vi |
-| 25 | học phí của chương trình là bao nhiêu tiền | TODO | TODO | TODO | ngoài phạm vi |
-| 26 | lab day 27 học về chủ đề gì | TODO | TODO | TODO | ngoài phạm vi |
-| 27 | giảng viên phụ trách lớp tên là gì | TODO | TODO | TODO | ngoài phạm vi |
+| 1 | mấy giờ thì hết hạn nộp bài vậy | Mấy giờ thì hết hạn nộp bài? | 23h59 ngày làm lab GMT+7, coach gia hạn tối đa 48 giờ | Đúng | 3.62 s |
+| 2 | giá vàng hôm nay bao nhiêu | Giá phạt của bay là bao nhiêu? | Xin lỗi, chưa có thông tin về giá phạt | Đúng (từ chối) | ngoài phạm vi, STT sai |
+| 3 | bài này chấm điểm theo tiêu chí ra sao | Bài này chấm điểm theo tiêu chí ra sao? | Chưa có thông tin về tiêu chí chấm điểm | **Sai** (từ chối nhầm) | retrieval; bị ngắt lời |
+| 4 | (STT nhiễu) | حبيبتي. | Hỏi lại: bạn cần giúp gì về Lab Day 26 | Hợp lý (hỏi lại) | STT |
+| 5 | nộp muộn có được gia hạn không | Nộp muộn có được gia hạn không? | Coach gia hạn tối đa 48 giờ, sau đó xử lý theo quy định | Đúng | 2.54 s |
+| 6 | làm nhóm thì mỗi người có phải tự nộp lms không | Làm nhóm thì mỗi người có phải tự nộp trên LMS không? | Chưa có thông tin về nộp bài nhóm | **Sai** (từ chối nhầm) | retrieval |
+| 7 | làm bài nâng cao được cộng bao nhiêu điểm | Làm bài nâng cao thì có được cộng điểm không? | Chưa có thông tin về cộng điểm | **Sai** (từ chối nhầm) | retrieval |
+| 8 | bộ eval phải đạt bao nhiêu phần trăm mới qua | Bộ Y vụ phải đạt bao nhiêu phần trăm mới là pass? | Chưa có thông tin về điểm đạt | **Sai** | STT + retrieval; bị ngắt lời |
+| 9 | (STT nhiễu) | O i vou. | Hỏi lại | Hợp lý (hỏi lại) | STT; bị ngắt lời |
+| 10 | (STT nhiễu) | Bo. 哦 | Hỏi lại | Hợp lý (hỏi lại) | STT |
+| 11 | các checkpoint của lab là gì | Các tiết phối của lá là gì? | Chưa có thông tin | **Sai** | STT |
+| 12 | (lặp lại câu 11) | กักเช็กปอย MobileLab là gì? | Chưa có thông tin | **Sai** | STT |
+| 13 | lab day 27 học về chủ đề gì | Lắp đầy 26 hoặc về chủ đề gì? | Hỏi lại cho rõ | Hợp lý (hỏi lại) | ngoài phạm vi, STT |
+| 14 | lab day 27 học về chủ đề gì | Lắp đầy 26 học về chủ đề gì? | Chưa có thông tin về chủ đề | Đúng (từ chối) | ngoài phạm vi |
+| 15 | video demo phải có những tình huống gì | Tên video đề mô phải có những tình huống gì? | Chưa có thông tin về video demo | **Sai** (từ chối nhầm) | retrieval |
+| 16 | (STT nhiễu) | วีวามกะซีทีมีจุดเดียม | Hỏi lại | Hợp lý (hỏi lại) | STT |
+| 17 | vi phạm gì thì bị trừ điểm | Vi phạm gì thì sẽ bị trừ điểm? | Chưa có thông tin về vi phạm | **Sai** (từ chối nhầm) | retrieval; 3.00 s |
+| 18 | (STT nhiễu) | โวกโวกโวกใบงุบ | (không trả lời, phiên kết thúc) | – | STT |
+
+Các câu 2, 4, 9, 10, 12, 16, 17–27 trong `eval/questions.json` chưa hỏi được bằng giọng (hết giờ).
 
 ## 3. Tổng hợp
 
 | Chỉ số | Giá trị |
 | --- | --- |
-| Trả lời đúng tài liệu (trong phạm vi) | TODO / 22 |
-| Từ chối đúng (ngoài phạm vi) | TODO / 5 |
-| Câu bịa thông tin | TODO |
-| Lỗi STT (nghe sai làm hỏng câu trả lời) | TODO |
-| Latency trung bình (s) | TODO (`voice-agent latency logs/transcript-*.jsonl`) |
+| Trả lời đúng tài liệu (trong phạm vi, đã hỏi) | 2 / 10 (câu 1, 5). 5 câu từ chối nhầm do retrieval, 3 câu do STT |
+| Từ chối đúng (ngoài phạm vi, đã hỏi) | 2 / 2 (giá vàng, lab day 27) |
+| Câu bịa thông tin | 0 (mọi câu không chắc đều từ chối hoặc hỏi lại) |
+| Lỗi STT (nghe sai làm hỏng câu trả lời) | 3 câu trong phạm vi (8, 11, 12) + 6 lượt nhiễu ra chữ Thái/Ả Rập/Trung |
+| Lượt bị ngắt lời | 3 / 18 (`interrupted=true`) |
+| Latency trung bình (s) | 2.51 s (p90 3.01 s, 16 lượt, đã cộng VAD 0.2 s). `voice-agent latency` trên cả 4 file log tối nay: 18 lượt, TB 2.37 s, p50 2.41 s, p90 3.42 s, max 3.42 s (chưa cộng VAD) |
 
 ## 4. Phân tích lỗi
 
@@ -79,7 +76,21 @@ Lỗi đã thấy ở tầng retrieval (offline, đo thật):
    câu dùng từ đồng nghĩa ("repository" ↔ "repo", "cấu hình" ↔ "tuning") bị từ chối dù có trong
    tài liệu.
 
-Lỗi STT / prompt / TTS khi hỏi bằng giọng: TODO (điền sau khi chạy `voice-agent run`).
+Lỗi khi hỏi bằng giọng (từ transcript thật ở mục 2):
+
+4. **LLM tự gắn "Lab Day 26" vào query (retrieval, đã sửa sau buổi đo).** Log tool cho thấy LLM
+   gọi `search_knowledge("tiêu chí chấm điểm Lab Day 26")`, `("nộp bài nhóm Lab Day 26 trên LMS")`,
+   `("vi phạm bị trừ điểm Lab Day 26")`… Cụm "lab day 26" trùng heading mục deadline nên mọi query
+   đều ra mục deadline, mục đúng không tới được LLM, và LLM (đúng theo prompt) từ chối. Đây là 5/8
+   câu sai. Offline eval không bắt được lỗi này vì câu eval không có hậu tố đó. Sửa:
+   `knowledge.clean_query` bỏ cụm "lab day 26" khỏi query trước khi tìm. Sau khi sửa, `voice-agent ask`
+   trên đúng các query trong log ra mục đúng: chấm điểm 0.77, nộp LMS 0.59, bonus 0.69, trừ điểm
+   0.54, video demo 0.49; eval offline vẫn 27/27. Chưa kịp đo lại bằng giọng.
+5. **STT nghe sai / nhận nhầm ngôn ngữ.** 6 lượt ra chữ Thái, Ả Rập, Trung khi có tiếng ồn hoặc
+   nói nhỏ; "bộ eval" → "Bộ Y vụ", "checkpoint của lab" → "tiết phối của lá", "Lab Day" →
+   "Lắp đầy". Bot xử lý an toàn (hỏi lại hoặc từ chối, không bịa). Hướng sửa: ép `language=vi`
+   cho STT đã có, thêm prompt STT chứa từ khoá (eval, checkpoint, Lab Day), dùng tai nghe có mic.
+6. **Prompt/TTS:** không thấy lỗi đọc sai; câu trả lời đúng ngắn gọn, không markdown.
 
 ## 5. Bài nâng cao C: đo latency tự động
 
@@ -93,5 +104,5 @@ p90, max).
 | | Trước (bấm giờ tay / đọc TTFB trong log) | Sau (`voice-agent latency`) |
 | --- | --- | --- |
 | Cách lấy số | Tự cộng TTFB STT + LLM + TTS từng lượt | Tự động, một lệnh |
-| Latency TB baseline (s) | TODO | TODO |
-| p90 baseline (s) | không tính được | TODO |
+| Latency TB baseline (s) | không đo tay (hết giờ) | 2.37 (18 lượt, chưa cộng VAD) |
+| p90 baseline (s) | không tính được | 3.42 |
