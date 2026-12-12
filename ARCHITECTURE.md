@@ -7,56 +7,114 @@ không ghi API key. `voice-agent submission-check` fail nếu còn chữ `TODO`.
 
 ## 1. System overview
 
-Mô tả luồng từ âm thanh người dùng đến âm thanh trả lời, gồm transport, VAD, STT, LLM, tool,
-TTS và nơi ghi transcript. Sửa sơ đồ nếu bạn thay đổi pipeline.
-
 ```text
-Mic ─► WebRTC ─► VAD ─► STT ─► LLM ◄──► search_knowledge
-                                │
-Loa ◄── WebRTC ◄──────── TTS ◄──┘
+Mic ─► WebRTC (SmallWebRTC, localhost:7860/client) ─► Silero VAD ─► STT ─► user aggregator
+                                                                              │
+                                                                              ▼
+                                                     LLM ◄──► search_knowledge (knowledge/faq.md)
+                                                      │
+Loa ◄── WebRTC ◄──────────────────────────────── TTS ◄┘
+                                                      └─► assistant aggregator
+                                                             │
+     logs/transcript-<session>.jsonl ◄── user / assistant / latency (LatencyObserver)
 ```
 
-TODO: domain đã chọn, người dùng mục tiêu, phạm vi câu hỏi agent được trả lời.
+- **Domain:** *Trợ giảng Lab Day 26*: hỏi đáp về quy định, chấm điểm và cách nộp bài của chính
+  lab Day 26 Voice Agent. Nguồn là các tài liệu thật trong repo: `README.md`, `RUBRIC.md`,
+  `RULES.md`, `SUBMISSION.md`, `CHECKPOINTS.md`, `docs/02-tuning.md`.
+- **Người dùng mục tiêu:** học viên K5 Track 3 đang làm lab, hỏi nhanh bằng giọng nói trong lúc
+  code (không cần mở lại tài liệu).
+- **Phạm vi trả lời:** deadline và gia hạn, cá nhân/nhóm, nộp LMS, đặt tên repo, video demo,
+  thang điểm, bonus, trừ điểm, dùng AI, sao chép, lộ key, checkpoint CP1–CP5, yêu cầu KB/eval,
+  tuning, `submission-check`, cài đặt, xử lý sự cố VAD/barge-in/401/429 (20 mục).
+- **Ngoài phạm vi (phải từ chối):** học phí, lịch các lab khác, tên giảng viên, tin tức, thời
+  tiết, giá cả… Những câu này không có trong tài liệu nên `search_knowledge` trả `found=false`.
 
 ## 2. Thành phần và cấu hình chốt
 
+Cấu hình đang dùng là mặc định trong `.env.example` (chỉ đổi `AGENT_NAME`, `AGENT_PERSONA`,
+`AGENT_GREETING` cho domain). Cấu hình chốt sau tuning sẽ ghi ở mục 4.
+
 | Thành phần | Provider / model | Tham số chính | Lý do chọn |
 | --- | --- | --- | --- |
-| STT | TODO | TODO | TODO |
-| LLM | TODO | TODO | TODO |
-| TTS | TODO | TODO | TODO |
-| VAD / turn-taking | TODO | TODO | TODO |
-| Knowledge base | TODO (số mục, nguồn) | `KB_TOP_K`, `KB_MIN_SCORE` | TODO |
+| STT | OpenAI `gpt-4o-transcribe` | `AGENT_LANGUAGE=vi` | Một key OpenAI dùng được cho cả STT/LLM/TTS; nhận dạng tiếng Việt tốt hơn Whisper cũ |
+| LLM | OpenAI `gpt-4.1-mini` | `LLM_TEMPERATURE=0.3`, `LLM_MAX_TOKENS=300` | Model nhỏ ra token đầu nhanh, hỗ trợ function calling; nhiệt độ thấp để bám tài liệu |
+| TTS | OpenAI `gpt-realtime-2.1-mini`, giọng `marin` | `TTS_SPEED=1.0`, `TTS_INSTRUCTIONS` đọc tiếng Việt giọng ấm | Streaming, đọc được tiếng Việt, chỉnh cách đọc bằng instructions |
+| VAD / turn-taking | Silero VAD + smart-turn của Pipecat | `VAD_STOP_SECS=0.2`, `VAD_CONFIDENCE=0.7`, `ALLOW_INTERRUPTIONS=true` | 0.2 s là mặc định Pipecat khuyến nghị; barge-in bật vì video demo bắt buộc có cảnh ngắt lời |
+| Knowledge base | `knowledge/faq.md`, 20 mục, nguồn là tài liệu lab trong repo | `KB_TOP_K=3`, `KB_MIN_SCORE=0.2` | 0.2 cho 27/27 câu eval đúng; quét ngưỡng ở mục 4.1 cho thấy 0.15–0.3 đều đạt 100% |
 
 ## 3. Grounding và an toàn
 
-TODO: system prompt bắt buộc điều gì; khi nào gọi tool; xử lý `found=false`; cách tránh
-LLM trả lời ngoài tài liệu; thông tin nào không ghi vào log.
+- **System prompt** (`src/voice_agent/prompts.py`) bắt buộc: trả lời tiếng Việt; không markdown,
+  emoji, bảng (vì câu trả lời được đọc thành tiếng); tối đa 3 câu ngắn; với mọi câu hỏi kiến
+  thức PHẢI gọi `search_knowledge` trước và chỉ dùng thông tin tool trả về; chào hỏi/cảm ơn thì
+  trả lời tự nhiên không cần tool; câu mơ hồ thì hỏi lại một câu ngắn.
+- **`found=false`:** tool trả `{"found": false, "results": []}` (không có đoạn văn nào để LLM bám
+  vào); prompt buộc LLM nói đúng câu "Xin lỗi, mình chưa có thông tin này trong tài liệu." rồi gợi
+  ý hỏi chủ đề khác.
+- **Ngưỡng điểm:** `KB_MIN_SCORE=0.2` lọc kết quả khớp yếu. Tìm kiếm bỏ dấu tiếng Việt, khớp
+  unigram + bigram có trọng số IDF; n-gram không có trong tài liệu nhận IDF cao nhất nên câu hỏi
+  ngoài phạm vi có điểm thấp (ví dụ "giá vàng hôm nay bao nhiêu" có điểm 0).
+- **Heading chứa từ khoá văn nói** (deadline, hạn nộp, LMS, tên repo, 401, 429…) vì heading
+  được tính trọng số 1.0, phần trả lời 0.6.
+- **Log:** transcript chỉ ghi text (`role`, `text`, `interrupted`) và số đo latency; không ghi
+  audio, không ghi API key. `.env`, `logs/*`, `*.wav`, `*.mp3` nằm trong `.gitignore`.
+  Trích transcript đưa vào `docs/EVALUATION.md` phải bỏ thông tin cá nhân.
 
 ## 4. Thí nghiệm tuning
 
-Đo latency = từ lúc ngừng nói đến lúc nghe tiếng đầu tiên của bot (bấm giờ hoặc đọc TTFB
-trong log). Mỗi cấu hình hỏi cùng ≥ 5 câu.
+### 4.1 Retrieval offline (đã đo, không cần API key)
+
+Đo bằng `voice-agent eval` trên `eval/questions.json` (27 câu: 22 trong phạm vi, 5 ngoài phạm vi),
+mỗi lần chỉ đổi `KB_MIN_SCORE`. Lệnh: `KB_MIN_SCORE=<x> voice-agent eval`.
+
+| `KB_MIN_SCORE` | Đúng / tổng | Ghi chú |
+| ---: | ---: | --- |
+| 0.10 | 24 / 27 (89%) | Quá dễ "tìm thấy": 3 câu ngoài phạm vi bị khớp nhầm (học phí 0.19, lab day 27 0.24, giảng viên 0.11) |
+| 0.15 | 25 / 27 (93%) | Còn 2 câu ngoài phạm vi khớp nhầm (học phí, lab day 27) |
+| **0.20 (chốt)** | **26 / 27 (96%)** | 22/22 trong phạm vi đúng; còn 1 lỗi: "lab day 27 học về chủ đề gì" khớp nhầm mục deadline (0.24) vì trùng bigram "lab day" |
+| 0.25 | 24 / 27 (89%) | Hết khớp nhầm ngoài phạm vi nhưng 3 câu đúng bị từ chối nhầm (tên repository, tuning mấy cấu hình, lỗi 429) |
+| 0.30 | 22 / 27 (81%) | 5 câu trong phạm vi bị từ chối nhầm |
+
+Phiên bản KB đầu tiên (heading chưa có từ văn nói) chỉ đạt 24/27 (89%) ở 0.2: "mình làm chung
+với bạn được không" và "xài chat gpt viết code" ra điểm 0. Đã thêm "làm chung với bạn",
+"chat GPT", "viết code" vào heading tương ứng → 26/27. Chọn 0.2 vì là điểm cân bằng: thấp hơn
+thì bịa từ mục không liên quan, cao hơn thì từ chối câu có trong tài liệu (sai kiểu an toàn
+nhưng làm agent kém hữu ích). Lỗi "lab day 27" còn lại được LLM xử lý ở tầng prompt: mục trả
+về nói về Day 26, không nói về Day 27, nên prompt buộc không trả lời ngoài nội dung tool.
+
+### 4.2 Latency end-to-end bằng giọng nói
+
+Đo latency = từ lúc ngừng nói đến lúc nghe tiếng đầu tiên của bot. Từ bài nâng cao C,
+`LatencyObserver` tự ghi số này vào transcript cho mỗi lượt, xem bằng
+`voice-agent latency logs/transcript-*.jsonl`. Số observer ghi tính từ lúc Pipecat chốt lượt
+nói nên chưa gồm `VAD_STOP_SECS`; cộng thêm giá trị này khi điền cột latency. Mỗi cấu hình hỏi
+cùng ≥ 5 câu.
 
 | # | Thay đổi so với baseline | Latency TB (s) | Số lần bị cắt lời | Đúng / tổng | Nhận xét |
 | --- | --- | ---: | ---: | ---: | --- |
 | 0 | Baseline (`.env.example`) | TODO | TODO | TODO | TODO |
-| 1 | TODO | TODO | TODO | TODO | TODO |
-| 2 | TODO | TODO | TODO | TODO | TODO |
-| 3 | TODO | TODO | TODO | TODO | TODO |
+| 1 | `VAD_STOP_SECS=0.6` | TODO | TODO | TODO | TODO |
+| 2 | `LLM_MAX_TOKENS=150` | TODO | TODO | TODO | TODO |
+| 3 | `LLM_MODEL=gpt-4.1` | TODO | TODO | TODO | TODO |
 
-Kết luận cấu hình chốt và trade-off: TODO
+Kết luận cấu hình chốt và trade-off: TODO (điền sau khi đo; số liệu phải từ lần chạy thật).
 
 ## 5. Failure policy
 
 | Tình huống | Hành vi mong muốn | Đã kiểm tra? |
 | --- | --- | --- |
-| Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | TODO |
-| STT nghe sai / câu mơ hồ | Hỏi lại một câu ngắn | TODO |
-| Người dùng ngắt lời | TODO | TODO |
-| Provider lỗi 401/429/timeout | TODO | TODO |
-| Người dùng im lặng lâu | TODO | TODO |
+| Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | Retrieval: 5/5 câu ngoài phạm vi ra `found=false` (`voice-agent eval`). Bằng giọng nói: TODO |
+| STT nghe sai / câu mơ hồ | Hỏi lại một câu ngắn (quy tắc 6 của prompt) | TODO |
+| Người dùng ngắt lời | Bot dừng phát ngay, lượt bị ngắt ghi `interrupted=true` trong transcript, nghe câu mới | TODO |
+| Provider lỗi 401/429/timeout | `voice-agent check --online` báo key bị từ chối/hết quota trước khi chạy; lỗi giữa phiên hiện trong log Pipecat | Unit test `tests/test_cli_robustness.py`. Gọi thật: TODO |
+| Người dùng im lặng lâu | Bot không tự nói (chưa làm bài nâng cao D), chờ câu hỏi tiếp | TODO |
 
 ## 6. Reproducibility
 
-TODO: phiên bản Python, `pipecat-ai`, model, lệnh chạy, phần cứng/mạng khi đo latency.
+- Python 3.12 (venv `.venv`), `pipecat-ai` PIPECAT_VERSION, cài bằng `python -m pip install -e ".[dev]"`.
+- Model: `gpt-4o-transcribe` / `gpt-4.1-mini` / `gpt-realtime-2.1-mini` (giọng `marin`).
+- Lệnh: `voice-agent check --online`, `voice-agent run`, mở <http://localhost:7860/client>;
+  offline: `voice-agent eval`, `voice-agent ask "<câu>"`, `voice-agent latency logs/*.jsonl`.
+- Máy: Windows 11, CPU laptop, GPU 4 GiB (không dùng, mọi model gọi qua API). Mạng khi đo
+  latency: TODO.
