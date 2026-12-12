@@ -78,3 +78,14 @@ def test_number_in_query_missing_from_entry_is_penalized(monkeypatch):
     hit = kb.search("lỗi 429")[0]
     assert hit.entry.question == "Gặp lỗi 429 thì làm sao?"
     assert hit.score == pytest.approx(1.0)
+
+
+def test_domain_suffix_added_by_llm_is_ignored():
+    kb = KnowledgeBase(
+        parse_markdown(
+            "## Deadline nộp bài lab Day 26 là khi nào?\nTrước 23h59.\n\n"
+            "## Tiêu chí chấm điểm gồm những gì?\nDemo 25 điểm.\n"
+        )
+    )
+    hit = kb.search("tiêu chí chấm điểm Lab Day 26")[0]
+    assert hit.entry.question == "Tiêu chí chấm điểm gồm những gì?"

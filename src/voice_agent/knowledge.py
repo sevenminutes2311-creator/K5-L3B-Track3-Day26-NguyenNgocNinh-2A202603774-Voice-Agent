@@ -35,6 +35,9 @@ ANSWER_WEIGHT = 0.6
 # Câu hỏi nhắc tới một con số (27, 429…) mà mục không hề có số đó thì nhiều khả năng là
 # hỏi chuyện khác ("lab day 27" ≠ mục về Day 26): nhân điểm với hệ số phạt này.
 NUMBER_MISMATCH_PENALTY = 0.5
+# LLM hay tự gắn tên domain vào query ("tiêu chí chấm điểm Lab Day 26"), làm mọi câu khớp
+# mục có chữ "lab Day 26" trong heading (thấy khi hỏi bằng giọng). Bỏ cụm này khỏi query.
+QUERY_NOISE_PHRASES = ("lab day 26",)
 
 
 @dataclass(frozen=True)
@@ -73,6 +76,14 @@ def ngrams(text: str) -> set[str]:
     grams = set(tokens)
     grams.update(f"{a} {b}" for a, b in zip(tokens, tokens[1:], strict=False))
     return grams
+
+
+def clean_query(query: str) -> str:
+    """Bỏ các cụm tên domain mà LLM tự gắn vào query (xem ``QUERY_NOISE_PHRASES``)."""
+    text = f" {normalize(query)} "
+    for phrase in QUERY_NOISE_PHRASES:
+        text = text.replace(f" {phrase} ", " ")
+    return text.strip()
 
 
 def numbers(text: str) -> set[str]:
@@ -139,6 +150,7 @@ class KnowledgeBase:
         (khớp ở heading tính nặng hơn khớp ở câu trả lời), chia cho tổng trọng số của
         mọi n-gram trong câu hỏi. Hoà điểm thì ưu tiên mục có heading cụ thể hơn.
         """
+        query = clean_query(query)
         query_grams = ngrams(query)
         if not query_grams:
             return []
