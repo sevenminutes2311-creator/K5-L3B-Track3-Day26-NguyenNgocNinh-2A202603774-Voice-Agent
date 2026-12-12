@@ -1,7 +1,8 @@
 # Đánh giá end-to-end
 
 Hỏi bằng **giọng nói** toàn bộ câu trong `eval/questions.json` (cấu hình chốt trong
-`ARCHITECTURE.md`). Lấy câu STT nghe được và câu bot trả lời từ `logs/transcript-*.jsonl`.
+`ARCHITECTURE.md`). Lấy câu STT nghe được và câu bot trả lời từ `logs/transcript-*.jsonl`:
+`voice-agent turns logs/transcript-<session>.jsonl --vad 0.2` in sẵn bảng từng lượt.
 
 > 👀 Xem bài mẫu đã điền đầy đủ, có sơ đồ và biểu đồ: [`EVALUATION.example.md`](examples/EVALUATION.example.md)
 
@@ -10,13 +11,13 @@ Hỏi bằng **giọng nói** toàn bộ câu trong `eval/questions.json` (cấu
 Dán kết quả dòng cuối của `voice-agent eval` (cấu hình `.env.example`, `KB_MIN_SCORE=0.2`):
 
 ```text
-Retrieval accuracy: 96% (26/27)
+Retrieval accuracy: 100% (27/27)
 ```
 
-- Trong phạm vi: 22/22 đúng mục. Ngoài phạm vi: 4/5 ra `found=false`.
-- Câu sai duy nhất: "lab day 27 học về chủ đề gì" (ngoài phạm vi) khớp nhầm mục deadline với
-  điểm 0.24 vì trùng bigram "lab day".
-- Quét `KB_MIN_SCORE` 0.10–0.30 và lần sửa heading (89% → 96%): `ARCHITECTURE.md` mục 4.1.
+- Trong phạm vi: 22/22 đúng mục. Ngoài phạm vi: 5/5 ra `found=false`.
+- Trước khi thêm phạt số lệch, "lab day 27 học về chủ đề gì" (ngoài phạm vi) khớp nhầm mục
+  deadline với điểm 0.24 vì trùng bigram "lab day" (96%, 26/27).
+- Quét `KB_MIN_SCORE` 0.10–0.30 và các lần cải tiến (89% → 96% → 100%): `ARCHITECTURE.md` mục 4.1.
 
 ## 2. Kết quả bằng giọng nói
 
@@ -70,11 +71,10 @@ Lỗi đã thấy ở tầng retrieval (offline, đo thật):
    "xài chat gpt viết code có sao không" ra điểm 0 vì heading chỉ có "nhóm", "ChatGPT" viết liền
    (bỏ dấu, tách âm tiết thì "chatgpt" khác "chat gpt"). Sửa: thêm "làm chung với bạn",
    "chat GPT", "viết code" vào heading → eval 24/27 lên 26/27.
-2. **Khớp nhầm câu ngoài phạm vi có từ trùng (retrieval, chưa sửa).** "lab day 27 học về chủ
+2. **Khớp nhầm câu ngoài phạm vi có từ trùng (retrieval, đã sửa).** "lab day 27 học về chủ
    đề gì" ra mục deadline Day 26 (0.24). Nâng `KB_MIN_SCORE` lên 0.25 loại được lỗi này nhưng
-   làm 3 câu đúng bị từ chối, nên giữ 0.2 và dựa vào prompt (chỉ trả lời theo nội dung tool).
-   Đề xuất: retrieval embedding (bài nâng cao A) hoặc phạt điểm khi số trong câu hỏi (27) không
-   có trong mục.
+   làm 3 câu đúng bị từ chối. Sửa ở `knowledge.py`: câu hỏi có con số mà mục không chứa số đó
+   thì nhân điểm 0.5 → còn 0.12, ra `found=false`; eval 26/27 lên 27/27.
 3. **Ngưỡng cao làm từ chối nhầm (retrieval, tránh bằng cách chọn ngưỡng).** Ở 0.25–0.30 các
    câu dùng từ đồng nghĩa ("repository" ↔ "repo", "cấu hình" ↔ "tuning") bị từ chối dù có trong
    tài liệu.

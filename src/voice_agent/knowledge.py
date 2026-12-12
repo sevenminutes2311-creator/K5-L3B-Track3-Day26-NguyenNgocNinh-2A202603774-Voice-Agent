@@ -32,6 +32,9 @@ STOPWORDS = frozenset(_STOPWORD_TEXT.split(" "))
 
 QUESTION_WEIGHT = 1.0
 ANSWER_WEIGHT = 0.6
+# Câu hỏi nhắc tới một con số (27, 429…) mà mục không hề có số đó thì nhiều khả năng là
+# hỏi chuyện khác ("lab day 27" ≠ mục về Day 26): nhân điểm với hệ số phạt này.
+NUMBER_MISMATCH_PENALTY = 0.5
 
 
 @dataclass(frozen=True)
@@ -72,6 +75,11 @@ def ngrams(text: str) -> set[str]:
     return grams
 
 
+def numbers(text: str) -> set[str]:
+    """Các token toàn chữ số trong câu (đã chuẩn hoá), ví dụ "lỗi 429" -> {"429"}."""
+    return {t for t in normalize(text).split() if t.isdigit()}
+
+
 def parse_markdown(text: str) -> list[Entry]:
     entries: list[Entry] = []
     question: str | None = None
@@ -106,6 +114,7 @@ class KnowledgeBase:
             raise KnowledgeBaseError("Knowledge base rỗng: cần ít nhất một mục '## Câu hỏi'")
         self.entries = entries
         self._index = [(e, ngrams(e.question), ngrams(e.answer)) for e in entries]
+        self._numbers = [numbers(e.question) | numbers(e.answer) for e in entries]
         # IDF: n-gram xuất hiện ở ít mục thì quan trọng hơn. N-gram không có trong tài liệu
         # nhận trọng số cao nhất, nên câu hỏi ngoài phạm vi sẽ có điểm thấp.
         df: dict[str, int] = {}
@@ -135,8 +144,11 @@ class KnowledgeBase:
             return []
         weights = {g: self._idf.get(g, self._max_idf) for g in query_grams}
         denominator = sum(weights.values())
+        query_numbers = numbers(query)
         ranked: list[tuple[float, float, Hit]] = []
-        for entry, q_grams, a_grams in self._index:
+        for (entry, q_grams, a_grams), entry_numbers in zip(
+            self._index, self._numbers, strict=True
+        ):
             total = 0.0
             for gram, weight in weights.items():
                 if gram in q_grams:
@@ -144,6 +156,8 @@ class KnowledgeBase:
                 elif gram in a_grams:
                     total += ANSWER_WEIGHT * weight
             score = total / denominator
+            if query_numbers - entry_numbers:
+                score *= NUMBER_MISMATCH_PENALTY
             if score > 0 and score >= min_score:
                 coverage = len(q_grams & query_grams) / len(q_grams) if q_grams else 0.0
                 ranked.append((score, coverage, Hit(entry, score)))

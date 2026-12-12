@@ -41,7 +41,7 @@ Cấu hình đang dùng là mặc định trong `.env.example` (chỉ đổi `AG
 | LLM | OpenAI `gpt-4.1-mini` | `LLM_TEMPERATURE=0.3`, `LLM_MAX_TOKENS=300` | Model nhỏ ra token đầu nhanh, hỗ trợ function calling; nhiệt độ thấp để bám tài liệu |
 | TTS | OpenAI `gpt-realtime-2.1-mini`, giọng `marin` | `TTS_SPEED=1.0`, `TTS_INSTRUCTIONS` đọc tiếng Việt giọng ấm | Streaming, đọc được tiếng Việt, chỉnh cách đọc bằng instructions |
 | VAD / turn-taking | Silero VAD + smart-turn của Pipecat | `VAD_STOP_SECS=0.2`, `VAD_CONFIDENCE=0.7`, `ALLOW_INTERRUPTIONS=true` | 0.2 s là mặc định Pipecat khuyến nghị; barge-in bật vì video demo bắt buộc có cảnh ngắt lời |
-| Knowledge base | `knowledge/faq.md`, 20 mục, nguồn là tài liệu lab trong repo | `KB_TOP_K=3`, `KB_MIN_SCORE=0.2` | 0.2 cho 27/27 câu eval đúng; quét ngưỡng ở mục 4.1 cho thấy 0.15–0.3 đều đạt 100% |
+| Knowledge base | `knowledge/faq.md`, 20 mục, nguồn là tài liệu lab trong repo | `KB_TOP_K=3`, `KB_MIN_SCORE=0.2`, phạt số lệch 0.5 | 0.2 cho 27/27 câu eval đúng; quét ngưỡng 0.10–0.30 ở mục 4.1 cho thấy 0.2 là ngưỡng duy nhất đạt 100% |
 
 ## 3. Grounding và an toàn
 
@@ -52,7 +52,8 @@ Cấu hình đang dùng là mặc định trong `.env.example` (chỉ đổi `AG
 - **`found=false`:** tool trả `{"found": false, "results": []}` (không có đoạn văn nào để LLM bám
   vào); prompt buộc LLM nói đúng câu "Xin lỗi, mình chưa có thông tin này trong tài liệu." rồi gợi
   ý hỏi chủ đề khác.
-- **Ngưỡng điểm:** `KB_MIN_SCORE=0.2` lọc kết quả khớp yếu. Tìm kiếm bỏ dấu tiếng Việt, khớp
+- **Ngưỡng điểm:** `KB_MIN_SCORE=0.2` lọc kết quả khớp yếu. Câu hỏi nhắc tới con số không có
+  trong mục (ví dụ "lab day 27" so với mục về Day 26) bị nhân điểm 0.5. Tìm kiếm bỏ dấu tiếng Việt, khớp
   unigram + bigram có trọng số IDF; n-gram không có trong tài liệu nhận IDF cao nhất nên câu hỏi
   ngoài phạm vi có điểm thấp (ví dụ "giá vàng hôm nay bao nhiêu" có điểm 0).
 - **Heading chứa từ khoá văn nói** (deadline, hạn nộp, LMS, tên repo, 401, 429…) vì heading
@@ -70,24 +71,32 @@ mỗi lần chỉ đổi `KB_MIN_SCORE`. Lệnh: `KB_MIN_SCORE=<x> voice-agent e
 
 | `KB_MIN_SCORE` | Đúng / tổng | Ghi chú |
 | ---: | ---: | --- |
-| 0.10 | 24 / 27 (89%) | Quá dễ "tìm thấy": 3 câu ngoài phạm vi bị khớp nhầm (học phí 0.19, lab day 27 0.24, giảng viên 0.11) |
-| 0.15 | 25 / 27 (93%) | Còn 2 câu ngoài phạm vi khớp nhầm (học phí, lab day 27) |
-| **0.20 (chốt)** | **26 / 27 (96%)** | 22/22 trong phạm vi đúng; còn 1 lỗi: "lab day 27 học về chủ đề gì" khớp nhầm mục deadline (0.24) vì trùng bigram "lab day" |
+| 0.10 | 24 / 27 (89%) | Quá dễ "tìm thấy": 3 câu ngoài phạm vi bị khớp nhầm (học phí 0.19, lab day 27 0.12, giảng viên 0.11) |
+| 0.15 | 26 / 27 (96%) | Còn 1 câu ngoài phạm vi khớp nhầm (học phí 0.19) |
+| **0.20 (chốt)** | **27 / 27 (100%)** | 22/22 trong phạm vi đúng, 5/5 ngoài phạm vi ra `found=false` |
 | 0.25 | 24 / 27 (89%) | Hết khớp nhầm ngoài phạm vi nhưng 3 câu đúng bị từ chối nhầm (tên repository, tuning mấy cấu hình, lỗi 429) |
 | 0.30 | 22 / 27 (81%) | 5 câu trong phạm vi bị từ chối nhầm |
 
-Phiên bản KB đầu tiên (heading chưa có từ văn nói) chỉ đạt 24/27 (89%) ở 0.2: "mình làm chung
-với bạn được không" và "xài chat gpt viết code" ra điểm 0. Đã thêm "làm chung với bạn",
-"chat GPT", "viết code" vào heading tương ứng → 26/27. Chọn 0.2 vì là điểm cân bằng: thấp hơn
-thì bịa từ mục không liên quan, cao hơn thì từ chối câu có trong tài liệu (sai kiểu an toàn
-nhưng làm agent kém hữu ích). Lỗi "lab day 27" còn lại được LLM xử lý ở tầng prompt: mục trả
-về nói về Day 26, không nói về Day 27, nên prompt buộc không trả lời ngoài nội dung tool.
+Lịch sử cải tiến retrieval (cùng ngưỡng 0.2, đo bằng `voice-agent eval`):
+
+| Phiên bản | Kết quả | Thay đổi |
+| --- | ---: | --- |
+| KB v1 | 24 / 27 (89%) | Heading chưa có từ văn nói: "mình làm chung với bạn được không" và "xài chat gpt viết code" ra điểm 0 |
+| KB v2 | 26 / 27 (96%) | Thêm "làm chung với bạn", "chat GPT", "viết code" vào heading tương ứng. Còn lỗi "lab day 27 học về chủ đề gì" khớp nhầm mục deadline Day 26 (0.24) vì trùng bigram "lab day" |
+| KB v2 + phạt số | **27 / 27 (100%)** | `knowledge.py`: nếu câu hỏi có con số (27) mà mục không chứa số đó thì nhân điểm với `NUMBER_MISMATCH_PENALTY=0.5` → "lab day 27" còn 0.12 < 0.2 nên `found=false`. Câu có số nằm trong mục ("lỗi 429") không bị ảnh hưởng. Test: `tests/test_knowledge.py::test_number_in_query_missing_from_entry_is_penalized` |
+
+Chọn 0.2 vì là điểm cân bằng: thấp hơn thì khớp nhầm câu ngoài phạm vi (nguy cơ bịa từ mục
+không liên quan), cao hơn thì từ chối câu có trong tài liệu vì người dùng nói bằng từ đồng nghĩa
+("repository" ↔ "repo", "cấu hình" ↔ "tuning"): sai kiểu an toàn nhưng làm agent kém hữu ích.
+Prompt vẫn là lớp bảo vệ thứ hai: LLM chỉ được trả lời theo nội dung tool trả về.
 
 ### 4.2 Latency end-to-end bằng giọng nói
 
 Đo latency = từ lúc ngừng nói đến lúc nghe tiếng đầu tiên của bot. Từ bài nâng cao C,
 `LatencyObserver` tự ghi số này vào transcript cho mỗi lượt, xem bằng
-`voice-agent latency logs/transcript-*.jsonl`. Số observer ghi tính từ lúc Pipecat chốt lượt
+`voice-agent latency logs/transcript-*.jsonl`, hoặc xem từng lượt + tổng kết mỗi phiên bằng
+`voice-agent turns logs/transcript-<session>.jsonl --vad <VAD_STOP_SECS>` (cột latency đã cộng
+sẵn `VAD_STOP_SECS`, đếm luôn số lượt bị ngắt). Số observer ghi tính từ lúc Pipecat chốt lượt
 nói nên chưa gồm `VAD_STOP_SECS`; cộng thêm giá trị này khi điền cột latency. Mỗi cấu hình hỏi
 cùng ≥ 5 câu.
 
@@ -104,7 +113,7 @@ Kết luận cấu hình chốt và trade-off: TODO (điền sau khi đo; số l
 
 | Tình huống | Hành vi mong muốn | Đã kiểm tra? |
 | --- | --- | --- |
-| Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | Retrieval: 5/5 câu ngoài phạm vi ra `found=false` (`voice-agent eval`). Bằng giọng nói: TODO |
+| Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | Retrieval: 5/5 câu ngoài phạm vi ra `found=false` (`voice-agent eval`, sau khi thêm phạt số lệch). Bằng giọng nói: TODO |
 | STT nghe sai / câu mơ hồ | Hỏi lại một câu ngắn (quy tắc 6 của prompt) | TODO |
 | Người dùng ngắt lời | Bot dừng phát ngay, lượt bị ngắt ghi `interrupted=true` trong transcript, nghe câu mới | TODO |
 | Provider lỗi 401/429/timeout | `voice-agent check --online` báo key bị từ chối/hết quota trước khi chạy; lỗi giữa phiên hiện trong log Pipecat | Unit test `tests/test_cli_robustness.py`. Gọi thật: TODO |
